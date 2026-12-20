@@ -1,0 +1,1311 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>放進哪一個籃子：動物分類小遊戲</title>
+  <!-- 載入 Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 載入圓體字型增加幼兒閱讀親和力 -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: 'Noto Sans TC', sans-serif;
+      background-color: #FFF9EE;
+      background-image:
+        radial-gradient(#FDE6C4 1.5px, transparent 1.5px),
+        radial-gradient(#F6E7D1 1.5px, #FFF9EE 1.5px);
+      background-size: 36px 36px;
+      background-position: 0 0, 18px 18px;
+      color: #4A3B32;
+      overflow-x: hidden;
+      min-height: 100vh;
+    }
+
+    /* 可愛立體卡片效果 */
+    .animal-card {
+      box-shadow: 0 10px 0 #E6D5BC, 0 16px 24px rgba(74, 59, 50, 0.12);
+      transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease, border-color 0.2s ease;
+      touch-action: none;
+      user-select: none;
+    }
+
+    .animal-card:hover {
+      transform: translateY(-3px) scale(1.02);
+    }
+
+    .animal-card.selected {
+      border-color: #F59E0B !important;
+      box-shadow: 0 0 0 6px rgba(245, 158, 11, 0.25), 0 10px 0 #D97706, 0 18px 28px rgba(245, 158, 11, 0.25);
+      transform: scale(1.05);
+    }
+
+    .animal-card.dragging {
+      opacity: 0.92;
+      transform: scale(1.08) rotate(2deg);
+      box-shadow: 0 18px 32px rgba(74, 59, 50, 0.22);
+      z-index: 50;
+      transition: none;
+    }
+
+    /* 籃子樣式 */
+    .basket-btn {
+      transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease, background-color 0.2s ease;
+      box-shadow: 0 8px 0 rgba(0, 0, 0, 0.08), 0 10px 18px rgba(74, 59, 50, 0.08);
+    }
+
+    .basket-btn:hover {
+      transform: translateY(-3px);
+    }
+
+    .basket-btn:active {
+      transform: translateY(3px);
+      box-shadow: 0 3px 0 rgba(0, 0, 0, 0.08);
+    }
+
+    .basket-btn.drag-over {
+      transform: scale(1.06) translateY(-4px);
+      border-width: 4px;
+      border-style: dashed;
+      filter: brightness(1.03);
+    }
+
+    /* 答錯輕輕搖晃動畫 */
+    @keyframes gentleShake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-10px) rotate(-2deg); }
+      40% { transform: translateX(10px) rotate(2deg); }
+      60% { transform: translateX(-7px) rotate(-1deg); }
+      80% { transform: translateX(7px) rotate(1deg); }
+    }
+
+    .shake {
+      animation: gentleShake 0.48s ease-in-out;
+    }
+
+    /* 答對彈跳動畫 */
+    @keyframes popIn {
+      0% { transform: scale(0.8); opacity: 0; }
+      70% { transform: scale(1.06); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    .pop-in {
+      animation: popIn 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+
+    /* 慶祝星星動畫 */
+    @keyframes floatUp {
+      0% { transform: translateY(0) scale(0.8) rotate(0deg); opacity: 1; }
+      100% { transform: translateY(-70px) scale(1.3) rotate(20deg); opacity: 0; }
+    }
+
+    .confetti-burst {
+      position: fixed;
+      pointer-events: none;
+      font-size: 2rem;
+      z-index: 60;
+      animation: floatUp 0.9s ease-out forwards;
+    }
+
+    /* 進度點亮起 */
+    .progress-dot {
+      transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .progress-dot.filled {
+      transform: scale(1.2);
+    }
+  </style>
+</head>
+<body class="flex flex-col min-h-screen">
+
+  <!-- 頂部導覽列 -->
+  <header class="w-full max-w-4xl mx-auto px-4 pt-4 pb-2 flex flex-wrap items-center justify-between gap-3">
+    <div class="flex items-center gap-3">
+      <div class="w-12 h-12 rounded-2xl bg-amber-400 flex items-center justify-center text-2xl shadow-md border-2 border-amber-500">
+        🧺
+      </div>
+      <div>
+        <h1 class="text-xl sm:text-2xl font-black text-amber-900 tracking-tight leading-tight">
+          放進哪一個籃子
+        </h1>
+        <p id="levelBadge" class="text-xs sm:text-sm font-bold text-amber-700">
+          第 1 關：天上飛 vs 水裡游
+        </p>
+      </div>
+    </div>
+
+    <!-- 右側控制按鈕 -->
+    <div class="flex items-center gap-2">
+      <!-- 語音朗讀快捷開關 -->
+      <button id="ttsToggleBtn" type="button" title="語音朗讀開關"
+        class="h-11 px-3 rounded-2xl bg-white border-2 border-amber-200 text-amber-900 font-bold text-sm flex items-center gap-1.5 shadow-sm hover:bg-amber-50 active:scale-95 transition">
+        <span id="ttsIcon" class="text-lg">🗣️</span>
+        <span class="hidden sm:inline" id="ttsLabel">語音開</span>
+      </button>
+
+      <!-- 音效開關 -->
+      <button id="soundToggleBtn" type="button" title="音效開關"
+        class="h-11 w-11 rounded-2xl bg-white border-2 border-amber-200 text-amber-900 text-xl flex items-center justify-center shadow-sm hover:bg-amber-50 active:scale-95 transition">
+        <span id="soundIcon">🔊</span>
+      </button>
+
+      <!-- 老師設定按鈕 -->
+      <button id="settingsBtn" type="button" title="老師設定"
+        class="h-11 px-3.5 rounded-2xl bg-amber-500 border-2 border-amber-600 text-white font-bold text-sm flex items-center gap-1.5 shadow-sm hover:bg-amber-600 active:scale-95 transition">
+        <span class="text-lg">⚙️</span>
+        <span class="hidden sm:inline">老師設定</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- 進度圓點條 -->
+  <div class="w-full max-w-4xl mx-auto px-4 py-2 flex flex-col items-center">
+    <div class="bg-white/80 backdrop-blur-sm border-2 border-amber-200 rounded-full px-5 py-2 flex items-center gap-3 shadow-sm">
+      <span class="text-sm font-bold text-amber-800">進度</span>
+      <div id="progressDots" class="flex items-center gap-2.5">
+        <!-- 由 JS 動態產生圓點 -->
+      </div>
+      <span id="progressText" class="text-sm font-black text-amber-600 ml-1">0 / 5</span>
+    </div>
+  </div>
+
+  <!-- 主遊戲區 -->
+  <main class="flex-1 w-full max-w-4xl mx-auto px-4 pb-8 pt-2 flex flex-col items-center justify-between gap-5">
+
+    <!-- 提示與回饋訊息條 -->
+    <div id="feedbackBanner"
+      class="w-full max-w-xl min-h-[56px] px-5 py-2.5 rounded-2xl bg-white/90 border-2 border-amber-200 flex items-center justify-center text-center shadow-sm transition-all duration-300">
+      <p id="feedbackText" class="text-base sm:text-lg font-bold text-amber-900">
+        點一點或拖曳動物卡片，放進正確的籃子吧！
+      </p>
+    </div>
+
+    <!-- 中央動物題目卡區 -->
+    <div class="w-full flex flex-col items-center justify-center py-2 relative min-h-[210px] sm:min-h-[230px]">
+      <div id="animalCard"
+        class="animal-card w-44 h-48 sm:w-52 sm:h-56 bg-white rounded-3xl border-4 border-amber-300 flex flex-col items-center justify-center gap-2 cursor-grab active:cursor-grabbing relative">
+        <button id="speakCardBtn" type="button" aria-label="再唸一次動物名稱"
+          class="absolute top-2.5 right-2.5 w-8 h-8 rounded-full bg-amber-100 hover:bg-amber-200 text-amber-800 flex items-center justify-center text-sm transition z-10">
+          🔊
+        </button>
+        <div class="w-28 h-28 sm:w-32 sm:h-32 flex items-center justify-center rounded-2xl bg-[#FFFDF9] overflow-hidden pointer-events-none">
+          <img id="animalImage" src="" alt="動物插圖" class="w-full h-full object-contain select-none" draggable="false" />
+        </div>
+        <div id="animalName" class="text-2xl sm:text-3xl font-black text-stone-700 tracking-wide mt-0.5">老鷹</div>
+      </div>
+    </div>
+
+    <!-- 下方分類籃子區 -->
+    <section id="basketsContainer" class="w-full grid grid-cols-2 gap-4 sm:gap-5 max-w-3xl">
+      <!-- 由 JS 動態產生籃子按鈕 -->
+    </section>
+
+  </main>
+
+  <!-- 過關畫面 Modal -->
+  <div id="completeModal" class="fixed inset-0 z-50 bg-stone-900/40 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="bg-[#FFFDF7] border-4 border-amber-300 rounded-[2rem] max-w-md w-full p-7 text-center shadow-2xl pop-in">
+      <div class="text-6xl mb-3">🎉</div>
+      <h2 class="text-3xl font-black text-amber-900 mb-2">太棒了！過關囉！</h2>
+      <p id="completeMessage" class="text-lg font-bold text-stone-600 mb-6">
+        你把所有動物都送回對的籃子了！
+      </p>
+      <div class="flex flex-col sm:flex-row gap-3 justify-center">
+        <button id="playAgainBtn" type="button"
+          class="flex-1 py-3.5 px-5 rounded-2xl bg-amber-100 hover:bg-amber-200 border-2 border-amber-300 text-amber-900 font-black text-lg transition active:scale-95">
+          🔄 再玩一次
+        </button>
+        <button id="nextLevelBtn" type="button"
+          class="flex-1 py-3.5 px-5 rounded-2xl bg-emerald-500 hover:bg-emerald-600 border-2 border-emerald-600 text-white font-black text-lg shadow-md transition active:scale-95">
+          ➡️ 前往下一關
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 老師設定面板 Modal -->
+  <div id="settingsModal" class="fixed inset-0 z-50 bg-stone-900/40 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="bg-[#FFFDF7] border-4 border-amber-300 rounded-[2rem] max-w-md w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-5">
+        <h2 class="text-2xl font-black text-amber-900 flex items-center gap-2">
+          <span>⚙️</span> 老師設定
+        </h2>
+        <button id="closeSettingsBtn" type="button"
+          class="w-10 h-10 rounded-full bg-amber-100 hover:bg-amber-200 text-amber-900 font-black text-lg flex items-center justify-center">
+          ✕
+        </button>
+      </div>
+
+      <!-- 選擇關卡 -->
+      <div class="mb-5">
+        <label class="block text-sm font-black text-amber-800 mb-2">選擇關卡</label>
+        <div class="grid grid-cols-3 gap-2">
+          <button type="button" data-level="1"
+            class="level-option py-2.5 px-2 rounded-xl border-2 font-bold text-sm transition">
+            第 1 關<br><span class="text-xs font-normal">分 2 類</span>
+          </button>
+          <button type="button" data-level="2"
+            class="level-option py-2.5 px-2 rounded-xl border-2 font-bold text-sm transition">
+            第 2 關<br><span class="text-xs font-normal">海陸空</span>
+          </button>
+          <button type="button" data-level="3"
+            class="level-option py-2.5 px-2 rounded-xl border-2 font-bold text-sm transition">
+            第 3 關<br><span class="text-xs font-normal">進階 3 類</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 第 3 關主題切換 -->
+      <div id="level3ThemeSection" class="mb-5">
+        <label class="block text-sm font-black text-amber-800 mb-2">第 3 關分類主題</label>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" data-theme="legs"
+            class="theme-option py-2.5 px-3 rounded-xl border-2 font-bold text-sm transition">
+            🦶 腳的數量
+          </button>
+          <button type="button" data-theme="habitat"
+            class="theme-option py-2.5 px-3 rounded-xl border-2 font-bold text-sm transition">
+            🏡 生活環境
+          </button>
+        </div>
+      </div>
+
+      <!-- 每回合題數 -->
+      <div class="mb-5">
+        <label class="block text-sm font-black text-amber-800 mb-2">每回合題數</label>
+        <div class="grid grid-cols-4 gap-2">
+          <button type="button" data-count="3" class="count-option py-2 rounded-xl border-2 font-bold text-sm transition">3 題</button>
+          <button type="button" data-count="5" class="count-option py-2 rounded-xl border-2 font-bold text-sm transition">5 題</button>
+          <button type="button" data-count="8" class="count-option py-2 rounded-xl border-2 font-bold text-sm transition">8 題</button>
+          <button type="button" data-count="10" class="count-option py-2 rounded-xl border-2 font-bold text-sm transition">10 題</button>
+        </div>
+      </div>
+
+      <!-- 聲音與語音開關 -->
+      <div class="space-y-3 mb-5">
+        <div class="flex items-center justify-between bg-white border-2 border-amber-200 rounded-2xl px-4 py-3">
+          <div>
+            <p class="font-bold text-stone-800">音效提示</p>
+            <p class="text-xs text-stone-500">答對清脆音、答錯溫和提示音</p>
+          </div>
+          <input id="settingSoundCheckbox" type="checkbox" class="w-6 h-6 accent-amber-500 cursor-pointer" />
+        </div>
+
+        <div class="flex items-center justify-between bg-white border-2 border-amber-200 rounded-2xl px-4 py-3">
+          <div>
+            <p class="font-bold text-stone-800">語音朗讀（zh-TW）</p>
+            <p class="text-xs text-stone-500">唸出動物名稱與鼓勵回饋</p>
+          </div>
+          <input id="settingTtsCheckbox" type="checkbox" class="w-6 h-6 accent-amber-500 cursor-pointer" />
+        </div>
+      </div>
+
+      <!-- 自訂／上傳動物圖卡 -->
+      <div class="mb-6 bg-amber-50/70 border-2 border-amber-200 rounded-2xl p-4">
+        <div class="flex items-center justify-between mb-2">
+          <label class="text-sm font-black text-amber-900">🖼️ 自訂／上傳動物圖卡</label>
+          <button id="resetCustomImagesBtn" type="button"
+            class="text-xs font-bold text-rose-600 hover:text-rose-700 underline">
+            全部重設
+          </button>
+        </div>
+        <p class="text-xs text-stone-600 mb-3 leading-relaxed">
+          可上傳您下載的 6 張水彩動物圖片，立即取代預設圖案（自動儲存在本機瀏覽器）。
+        </p>
+        <div id="customUploadList" class="grid grid-cols-2 gap-2.5">
+          <!-- 由 JS 動態產生上傳項目 -->
+        </div>
+      </div>
+
+      <button id="applySettingsBtn" type="button"
+        class="w-full py-3.5 rounded-2xl bg-amber-500 hover:bg-amber-600 text-white font-black text-lg border-2 border-amber-600 shadow-md transition active:scale-95">
+        套用設定並開始
+      </button>
+    </div>
+  </div>
+
+  <script>
+    /* =====================================================================
+       0. 水彩繪本圖片路徑、內建 SVG 備援與本機自訂圖庫
+    ===================================================================== */
+    const CUSTOM_IMAGES_KEY = "animal_basket_custom_images_v1";
+
+    // 已生成水彩插圖的 6 種動物預設路徑
+    const ANIMAL_IMAGES = {
+      "老鷹": "./images/eagle.jpg",
+      "金魚": "./images/goldfish.jpg",
+      "獅子": "./images/lion.jpg",
+      "蝴蝶": "./images/butterfly.jpg",
+      "海豚": "./images/dolphin.jpg",
+      "小象": "./images/elephant.jpg",
+      "大象": "./images/elephant.jpg"
+    };
+
+    // 內建可愛水彩風 SVG 備援（避免破圖或顯示 emoji）
+    function makeSvgDataUrl(svgBody) {
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">${svgBody}</svg>`;
+      return "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(svg);
+    }
+
+    const FALLBACK_SVGS = {
+      "老鷹": makeSvgDataUrl(`
+        <circle cx="60" cy="60" r="52" fill="#EBF5FF"/>
+        <path d="M18 58 Q38 28 60 54 Q82 28 102 58 Q80 68 60 66 Q40 68 18 58Z" fill="#8B5E3C"/>
+        <circle cx="60" cy="52" r="16" fill="#FFFDF7"/>
+        <path d="M54 55 L60 65 L66 55 Z" fill="#F59E0B"/>
+        <circle cx="53" cy="49" r="2.8" fill="#4A3B32"/>
+        <circle cx="67" cy="49" r="2.8" fill="#4A3B32"/>
+        <ellipse cx="48" cy="54" rx="3.5" ry="2" fill="#FCA5A5" opacity="0.6"/>
+        <ellipse cx="72" cy="54" rx="3.5" ry="2" fill="#FCA5A5" opacity="0.6"/>
+        <path d="M46 72 Q60 88 74 72 L68 62 L52 62 Z" fill="#6F4A2D"/>
+      `),
+      "金魚": makeSvgDataUrl(`
+        <circle cx="60" cy="60" r="52" fill="#E0F7FA"/>
+        <path d="M24 60 Q14 40 34 46 Q40 52 38 60 Q40 68 34 74 Q14 80 24 60Z" fill="#FDBA74"/>
+        <ellipse cx="62" cy="60" rx="28" ry="20" fill="#FB923C"/>
+        <path d="M50 41 Q62 28 74 42 Z" fill="#FDBA74"/>
+        <circle cx="76" cy="55" r="4" fill="#FFF"/>
+        <circle cx="77" cy="55" r="2.2" fill="#4A3B32"/>
+        <circle cx="70" cy="64" r="3.5" fill="#FCA5A5" opacity="0.65"/>
+        <path d="M84 62 Q88 65 83 68" stroke="#4A3B32" stroke-width="2" fill="none" stroke-linecap="round"/>
+        <circle cx="96" cy="42" r="4" fill="#BAE6FD" opacity="0.8"/>
+        <circle cx="102" cy="32" r="2.5" fill="#BAE6FD" opacity="0.8"/>
+      `),
+      "獅子": makeSvgDataUrl(`
+        <circle cx="60" cy="60" r="52" fill="#FEF3C7"/>
+        <circle cx="60" cy="58" r="30" fill="#D97706"/>
+        <circle cx="40" cy="38" r="8" fill="#FBBF24"/>
+        <circle cx="80" cy="38" r="8" fill="#FBBF24"/>
+        <circle cx="60" cy="58" r="20" fill="#FDE68A"/>
+        <circle cx="52" cy="54" r="2.8" fill="#4A3B32"/>
+        <circle cx="68" cy="54" r="2.8" fill="#4A3B32"/>
+        <ellipse cx="46" cy="60" rx="4" ry="2.5" fill="#FCA5A5" opacity="0.6"/>
+        <ellipse cx="74" cy="60" rx="4" ry="2.5" fill="#FCA5A5" opacity="0.6"/>
+        <path d="M56 60 L64 60 L60 65 Z" fill="#92400E"/>
+        <path d="M54 68 Q60 73 66 68" stroke="#4A3B32" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+      `),
+      "蝴蝶": makeSvgDataUrl(`
+        <circle cx="60" cy="60" r="52" fill="#FCE7F3"/>
+        <ellipse cx="38" cy="48" rx="22" ry="18" transform="rotate(-18 38 48)" fill="#F9A8D4"/>
+        <ellipse cx="82" cy="48" rx="22" ry="18" transform="rotate(18 82 48)" fill="#F9A8D4"/>
+        <ellipse cx="42" cy="74" rx="16" ry="13" transform="rotate(18 42 74)" fill="#A5B4FC"/>
+        <ellipse cx="78" cy="74" rx="16" ry="13" transform="rotate(-18 78 74)" fill="#A5B4FC"/>
+        <circle cx="34" cy="45" r="5" fill="#FEF08A" opacity="0.85"/>
+        <circle cx="86" cy="45" r="5" fill="#FEF08A" opacity="0.85"/>
+        <ellipse cx="60" cy="62" rx="6" ry="18" fill="#6D4C41"/>
+        <circle cx="60" cy="42" r="8" fill="#8D6E63"/>
+        <path d="M56 35 Q48 22 44 26" stroke="#6D4C41" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+        <path d="M64 35 Q72 22 76 26" stroke="#6D4C41" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+      `),
+      "海豚": makeSvgDataUrl(`
+        <circle cx="60" cy="60" r="52" fill="#E0F2FE"/>
+        <path d="M22 74 Q42 30 82 46 Q98 54 96 62 Q82 62 72 68 Q56 80 40 72 Q28 76 22 74Z" fill="#7DD3FC"/>
+        <path d="M54 38 Q62 24 68 40 Z" fill="#38BDF8"/>
+        <path d="M40 72 Q46 84 36 86 Q28 80 22 74 Z" fill="#38BDF8"/>
+        <circle cx="80" cy="54" r="2.8" fill="#4A3B32"/>
+        <ellipse cx="74" cy="59" rx="3.5" ry="2" fill="#FCA5A5" opacity="0.6"/>
+        <path d="M84 61 Q90 62 94 59" stroke="#4A3B32" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+        <path d="M20 88 Q40 80 60 88 Q80 96 100 88" stroke="#38BDF8" stroke-width="3" fill="none" stroke-linecap="round" opacity="0.6"/>
+      `),
+      "小象": makeSvgDataUrl(`
+        <circle cx="60" cy="60" r="52" fill="#F1F5F9"/>
+        <ellipse cx="30" cy="56" rx="18" ry="22" fill="#CBD5E1"/>
+        <ellipse cx="30" cy="56" rx="11" ry="15" fill="#FBCFE8" opacity="0.65"/>
+        <ellipse cx="90" cy="56" rx="18" ry="22" fill="#CBD5E1"/>
+        <ellipse cx="90" cy="56" rx="11" ry="15" fill="#FBCFE8" opacity="0.65"/>
+        <circle cx="60" cy="58" r="26" fill="#CBD5E1"/>
+        <path d="M54 62 Q60 88 74 82 Q78 78 72 74 Q65 76 64 62 Z" fill="#94A3B8"/>
+        <circle cx="48" cy="54" r="3" fill="#4A3B32"/>
+        <circle cx="72" cy="54" r="3" fill="#4A3B32"/>
+        <ellipse cx="44" cy="62" rx="4" ry="2.5" fill="#FCA5A5" opacity="0.6"/>
+        <ellipse cx="76" cy="62" rx="4" ry="2.5" fill="#FCA5A5" opacity="0.6"/>
+      `)
+    };
+    FALLBACK_SVGS["大象"] = FALLBACK_SVGS["小象"];
+
+    // 其他尚未有專屬水彩圖檔的動物，也用柔和繪本風 SVG 卡片備援（不使用破圖）
+    function getGenericSvgFallback(name) {
+      const palette = ["#FEF3C7", "#E0F2FE", "#DCFCE7", "#FCE7F3", "#EDE9FE", "#FFEDD5"];
+      const bg = palette[name.charCodeAt(0) % palette.length];
+      return makeSvgDataUrl(`
+        <circle cx="60" cy="60" r="50" fill="${bg}" stroke="#E5D5C5" stroke-width="4"/>
+        <circle cx="60" cy="48" r="18" fill="#FFFDF7" opacity="0.85"/>
+        <circle cx="53" cy="46" r="2.5" fill="#4A3B32"/>
+        <circle cx="67" cy="46" r="2.5" fill="#4A3B32"/>
+        <path d="M55 54 Q60 59 65 54" stroke="#4A3B32" stroke-width="2" fill="none" stroke-linecap="round"/>
+        <text x="60" y="84" text-anchor="middle" font-size="18" font-weight="900" fill="#6B5344" font-family="Noto Sans TC, sans-serif">${name}</text>
+      `);
+    }
+
+    function loadCustomImages() {
+      try {
+        const raw = localStorage.getItem(CUSTOM_IMAGES_KEY);
+        return raw ? JSON.parse(raw) : {};
+      } catch (e) {
+        return {};
+      }
+    }
+
+    let customImages = loadCustomImages();
+
+    function saveCustomImages() {
+      try {
+        localStorage.setItem(CUSTOM_IMAGES_KEY, JSON.stringify(customImages));
+      } catch (e) {
+        /* 超過 localStorage 容量時仍保留在記憶體中即時生效 */
+      }
+    }
+
+    function getAnimalImageSrc(name) {
+      const lookupName = name === "大象" ? "小象" : name;
+      if (customImages[lookupName]) return customImages[lookupName];
+      if (customImages[name]) return customImages[name];
+      if (ANIMAL_IMAGES[name]) return ANIMAL_IMAGES[name];
+      return FALLBACK_SVGS[name] || getGenericSvgFallback(name);
+    }
+
+    function getAnimalFallbackSrc(name) {
+      return FALLBACK_SVGS[name] || getGenericSvgFallback(name);
+    }
+
+    /* =====================================================================
+       1. 題庫與關卡資料定義
+    ===================================================================== */
+    const LEVELS = {
+      1: {
+        title: "第 1 關：天上飛 vs 水裡游",
+        categories: [
+          {
+            id: "sky",
+            label: "天上飛的",
+            icon: "☁️",
+            subIcon: "🕊️",
+            bgClass: "bg-sky-100 hover:bg-sky-200 border-sky-400 text-sky-900",
+            dotColor: "#38BDF8",
+            praisePhrase: "在天上飛"
+          },
+          {
+            id: "water",
+            label: "水裡游的",
+            icon: "🌊",
+            subIcon: "🐠",
+            bgClass: "bg-cyan-100 hover:bg-cyan-200 border-cyan-400 text-cyan-900",
+            dotColor: "#06B6D4",
+            praisePhrase: "在水裡游"
+          }
+        ],
+        items: [
+          { name: "老鷹", emoji: "🦅", category: "sky" },
+          { name: "麻雀", emoji: "🐦", category: "sky" },
+          { name: "鴿子", emoji: "🕊️", category: "sky" },
+          { name: "蝴蝶", emoji: "🦋", category: "sky" },
+          { name: "蝙蝠", emoji: "🦇", category: "sky" },
+          { name: "蜜蜂", emoji: "🐝", category: "sky" },
+          { name: "金魚", emoji: "🐠", category: "water" },
+          { name: "鯊魚", emoji: "🦈", category: "water" },
+          { name: "海豚", emoji: "🐬", category: "water" },
+          { name: "鯨魚", emoji: "🐳", category: "water" },
+          { name: "章魚", emoji: "🐙", category: "water" },
+          { name: "海龜", emoji: "🐢", category: "water" }
+        ]
+      },
+      2: {
+        title: "第 2 關：海・陸・空大分類",
+        categories: [
+          {
+            id: "land",
+            label: "地上跑的",
+            icon: "🌿",
+            subIcon: "🐾",
+            bgClass: "bg-emerald-100 hover:bg-emerald-200 border-emerald-400 text-emerald-900",
+            dotColor: "#10B981",
+            praisePhrase: "在地上跑"
+          },
+          {
+            id: "water",
+            label: "水裡游的",
+            icon: "🌊",
+            subIcon: "🐠",
+            bgClass: "bg-cyan-100 hover:bg-cyan-200 border-cyan-400 text-cyan-900",
+            dotColor: "#06B6D4",
+            praisePhrase: "在水裡游"
+          },
+          {
+            id: "sky",
+            label: "天上飛的",
+            icon: "☁️",
+            subIcon: "🦋",
+            bgClass: "bg-sky-100 hover:bg-sky-200 border-sky-400 text-sky-900",
+            dotColor: "#38BDF8",
+            praisePhrase: "在天上飛"
+          }
+        ],
+        items: [
+          { name: "獅子", emoji: "🦁", category: "land" },
+          { name: "大象", emoji: "🐘", category: "land" },
+          { name: "兔子", emoji: "🐇", category: "land" },
+          { name: "小狗", emoji: "🐶", category: "land" },
+          { name: "小貓", emoji: "🐱", category: "land" },
+          { name: "長頸鹿", emoji: "🦒", category: "land" },
+          { name: "章魚", emoji: "🐙", category: "water" },
+          { name: "海龜", emoji: "🐢", category: "water" },
+          { name: "小丑魚", emoji: "🐠", category: "water" },
+          { name: "鯨魚", emoji: "🐳", category: "water" },
+          { name: "鯊魚", emoji: "🦈", category: "water" },
+          { name: "老鷹", emoji: "🦅", category: "sky" },
+          { name: "貓頭鷹", emoji: "🦉", category: "sky" },
+          { name: "蜻蜓", emoji: "🪰", category: "sky" },
+          { name: "蜜蜂", emoji: "🐝", category: "sky" },
+          { name: "蝴蝶", emoji: "🦋", category: "sky" }
+        ]
+      },
+      3: {
+        legs: {
+          title: "第 3 關：數一數有幾隻腳",
+          categories: [
+            {
+              id: "0",
+              label: "沒有腳的",
+              icon: "🌀",
+              subIcon: "🐍",
+              bgClass: "bg-amber-100 hover:bg-amber-200 border-amber-400 text-amber-900",
+              dotColor: "#F59E0B",
+              praisePhrase: "沒有腳"
+            },
+            {
+              id: "2",
+              label: "2 隻腳的",
+              icon: "2️⃣",
+              subIcon: "🐧",
+              bgClass: "bg-rose-100 hover:bg-rose-200 border-rose-400 text-rose-900",
+              dotColor: "#F43F5E",
+              praisePhrase: "有 2 隻腳"
+            },
+            {
+              id: "4",
+              label: "4 隻腳的",
+              icon: "4️⃣",
+              subIcon: "🐶",
+              bgClass: "bg-violet-100 hover:bg-violet-200 border-violet-400 text-violet-900",
+              dotColor: "#8B5CF6",
+              praisePhrase: "有 4 隻腳"
+            }
+          ],
+          items: [
+            { name: "蛇", emoji: "🐍", category: "0" },
+            { name: "鯨魚", emoji: "🐳", category: "0" },
+            { name: "金魚", emoji: "🐠", category: "0" },
+            { name: "蝸牛", emoji: "🐌", category: "0" },
+            { name: "蚯蚓", emoji: "🪱", category: "0" },
+            { name: "企鵝", emoji: "🐧", category: "2" },
+            { name: "小雞", emoji: "🐔", category: "2" },
+            { name: "鴨子", emoji: "🦆", category: "2" },
+            { name: "老鷹", emoji: "🦅", category: "2" },
+            { name: "貓頭鷹", emoji: "🦉", category: "2" },
+            { name: "長頸鹿", emoji: "🦒", category: "4" },
+            { name: "烏龜", emoji: "🐢", category: "4" },
+            { name: "青蛙", emoji: "🐸", category: "4" },
+            { name: "小貓", emoji: "🐱", category: "4" },
+            { name: "小狗", emoji: "🐶", category: "4" },
+            { name: "乳牛", emoji: "🐄", category: "4" }
+          ]
+        },
+        habitat: {
+          title: "第 3 關：動物住在哪裡",
+          categories: [
+            {
+              id: "farm",
+              label: "農場動物",
+              icon: "🌾",
+              subIcon: "🐄",
+              bgClass: "bg-amber-100 hover:bg-amber-200 border-amber-400 text-amber-900",
+              dotColor: "#F59E0B",
+              praisePhrase: "是農場動物"
+            },
+            {
+              id: "wild",
+              label: "野生動物",
+              icon: "🌳",
+              subIcon: "🦁",
+              bgClass: "bg-emerald-100 hover:bg-emerald-200 border-emerald-400 text-emerald-900",
+              dotColor: "#10B981",
+              praisePhrase: "是野生動物"
+            },
+            {
+              id: "pet",
+              label: "家裡寵物",
+              icon: "🏡",
+              subIcon: "🐶",
+              bgClass: "bg-pink-100 hover:bg-pink-200 border-pink-400 text-pink-900",
+              dotColor: "#EC4899",
+              praisePhrase: "是家裡寵物"
+            }
+          ],
+          items: [
+            { name: "乳牛", emoji: "🐄", category: "farm" },
+            { name: "小豬", emoji: "🐷", category: "farm" },
+            { name: "綿羊", emoji: "🐑", category: "farm" },
+            { name: "小雞", emoji: "🐔", category: "farm" },
+            { name: "馬", emoji: "🐴", category: "farm" },
+            { name: "獅子", emoji: "🦁", category: "wild" },
+            { name: "長頸鹿", emoji: "🦒", category: "wild" },
+            { name: "斑馬", emoji: "🦓", category: "wild" },
+            { name: "大象", emoji: "🐘", category: "wild" },
+            { name: "猴子", emoji: "🐵", category: "wild" },
+            { name: "小狗", emoji: "🐶", category: "pet" },
+            { name: "小貓", emoji: "🐱", category: "pet" },
+            { name: "倉鼠", emoji: "🐹", category: "pet" },
+            { name: "金魚", emoji: "🐠", category: "pet" },
+            { name: "兔子", emoji: "🐰", category: "pet" }
+          ]
+        }
+      }
+    };
+
+    /* =====================================================================
+       2. 遊戲狀態管理
+    ===================================================================== */
+    const state = {
+      level: 1,
+      level3Theme: "legs", // 'legs' 或 'habitat'
+      roundLength: 5,
+      soundEnabled: true,
+      ttsEnabled: true,
+      deck: [],
+      currentIndex: 0,
+      score: 0,
+      cardSelected: false,
+      isTransitioning: false
+    };
+
+    /* =====================================================================
+       3. Web Audio API 合成音效與 Web Speech API 語音
+    ===================================================================== */
+    let audioCtx = null;
+
+    function getAudioCtx() {
+      if (!audioCtx) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (AudioContext) audioCtx = new AudioContext();
+      }
+      if (audioCtx && audioCtx.state === "suspended") {
+        audioCtx.resume();
+      }
+      return audioCtx;
+    }
+
+    // 輕快答對音效
+    function playSuccessSound() {
+      if (!state.soundEnabled) return;
+      try {
+        const ctx = getAudioCtx();
+        if (!ctx) return;
+        const notes = [523.25, 659.25, 783.99]; // C5 - E5 - G5
+        notes.forEach((freq, i) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "triangle";
+          osc.frequency.value = freq;
+          gain.gain.setValueAtTime(0.001, ctx.currentTime + i * 0.09);
+          gain.gain.exponentialRampToValueAtTime(0.18, ctx.currentTime + i * 0.09 + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.09 + 0.28);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(ctx.currentTime + i * 0.09);
+          osc.stop(ctx.currentTime + i * 0.09 + 0.3);
+        });
+      } catch (e) { /* 忽略音效錯誤 */ }
+    }
+
+    // 溫和答錯提示音（低沉柔和的「咚」）
+    function playGentleWrongSound() {
+      if (!state.soundEnabled) return;
+      try {
+        const ctx = getAudioCtx();
+        if (!ctx) return;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(280, ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(210, ctx.currentTime + 0.18);
+        gain.gain.setValueAtTime(0.001, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.16, ctx.currentTime + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.22);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.24);
+      } catch (e) { /* 忽略音效錯誤 */ }
+    }
+
+    // 過關歡呼音效
+    function playFanfareSound() {
+      if (!state.soundEnabled) return;
+      try {
+        const ctx = getAudioCtx();
+        if (!ctx) return;
+        const notes = [523.25, 659.25, 783.99, 1046.5];
+        notes.forEach((freq, i) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "triangle";
+          osc.frequency.value = freq;
+          gain.gain.setValueAtTime(0.001, ctx.currentTime + i * 0.11);
+          gain.gain.exponentialRampToValueAtTime(0.2, ctx.currentTime + i * 0.11 + 0.03);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.11 + 0.45);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(ctx.currentTime + i * 0.11);
+          osc.stop(ctx.currentTime + i * 0.11 + 0.48);
+        });
+      } catch (e) { /* 忽略音效錯誤 */ }
+    }
+
+    // 語音朗讀 (zh-TW)
+    function speakText(text) {
+      if (!state.ttsEnabled || !("speechSynthesis" in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = "zh-TW";
+        utter.rate = 0.92; // 稍微放慢讓幼兒聽清楚
+        utter.pitch = 1.05;
+        window.speechSynthesis.speak(utter);
+      } catch (e) { /* 忽略語音錯誤 */ }
+    }
+
+    /* =====================================================================
+       4. DOM 元素快取
+    ===================================================================== */
+    const levelBadgeEl = document.getElementById("levelBadge");
+    const progressDotsEl = document.getElementById("progressDots");
+    const progressTextEl = document.getElementById("progressText");
+    const feedbackBannerEl = document.getElementById("feedbackBanner");
+    const feedbackTextEl = document.getElementById("feedbackText");
+    const animalCardEl = document.getElementById("animalCard");
+    const animalImageEl = document.getElementById("animalImage");
+    const animalNameEl = document.getElementById("animalName");
+    const speakCardBtnEl = document.getElementById("speakCardBtn");
+    const basketsContainerEl = document.getElementById("basketsContainer");
+
+    const soundToggleBtnEl = document.getElementById("soundToggleBtn");
+    const soundIconEl = document.getElementById("soundIcon");
+    const ttsToggleBtnEl = document.getElementById("ttsToggleBtn");
+    const ttsIconEl = document.getElementById("ttsIcon");
+    const ttsLabelEl = document.getElementById("ttsLabel");
+
+    const completeModalEl = document.getElementById("completeModal");
+    const completeMessageEl = document.getElementById("completeMessage");
+    const playAgainBtnEl = document.getElementById("playAgainBtn");
+    const nextLevelBtnEl = document.getElementById("nextLevelBtn");
+
+    const settingsBtnEl = document.getElementById("settingsBtn");
+    const settingsModalEl = document.getElementById("settingsModal");
+    const closeSettingsBtnEl = document.getElementById("closeSettingsBtn");
+    const applySettingsBtnEl = document.getElementById("applySettingsBtn");
+    const level3ThemeSectionEl = document.getElementById("level3ThemeSection");
+    const settingSoundCheckboxEl = document.getElementById("settingSoundCheckbox");
+    const settingTtsCheckboxEl = document.getElementById("settingTtsCheckbox");
+    const customUploadListEl = document.getElementById("customUploadList");
+    const resetCustomImagesBtnEl = document.getElementById("resetCustomImagesBtn");
+
+    /* =====================================================================
+       5. 輔助函數
+    ===================================================================== */
+    function getCurrentLevelData() {
+      if (state.level === 3) {
+        return LEVELS[3][state.level3Theme];
+      }
+      return LEVELS[state.level];
+    }
+
+    function shuffle(array) {
+      const arr = [...array];
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      return arr;
+    }
+
+    function spawnBurst(x, y, emoji = "⭐") {
+      for (let i = 0; i < 4; i++) {
+        const el = document.createElement("div");
+        el.className = "confetti-burst";
+        el.textContent = i % 2 === 0 ? emoji : "✨";
+        el.style.left = `${x + (Math.random() * 60 - 30)}px`;
+        el.style.top = `${y + (Math.random() * 20 - 10)}px`;
+        document.body.appendChild(el);
+        setTimeout(() => el.remove(), 950);
+      }
+    }
+
+    function setFeedback(text, style = "neutral") {
+      feedbackTextEl.textContent = text;
+      feedbackBannerEl.classList.remove(
+        "border-amber-200", "bg-white/90", "text-amber-900",
+        "border-emerald-400", "bg-emerald-50",
+        "border-orange-300", "bg-orange-50"
+      );
+      if (style === "success") {
+        feedbackBannerEl.classList.add("border-emerald-400", "bg-emerald-50");
+        feedbackTextEl.className = "text-base sm:text-lg font-black text-emerald-800";
+      } else if (style === "hint") {
+        feedbackBannerEl.classList.add("border-orange-300", "bg-orange-50");
+        feedbackTextEl.className = "text-base sm:text-lg font-bold text-orange-800";
+      } else {
+        feedbackBannerEl.classList.add("border-amber-200", "bg-white/90");
+        feedbackTextEl.className = "text-base sm:text-lg font-bold text-amber-900";
+      }
+    }
+
+    /* =====================================================================
+       6. 畫面渲染與遊戲流程
+    ===================================================================== */
+    function startRound() {
+      const levelData = getCurrentLevelData();
+      state.currentIndex = 0;
+      state.score = 0;
+      state.cardSelected = false;
+      state.isTransitioning = false;
+
+      // 建立不重複題庫（如果題數大於單輪池則補充洗牌）
+      let pool = shuffle(levelData.items);
+      while (pool.length < state.roundLength) {
+        pool = pool.concat(shuffle(levelData.items));
+      }
+      state.deck = pool.slice(0, state.roundLength);
+
+      // 更新標題徽章
+      levelBadgeEl.textContent = levelData.title;
+
+      // 渲染進度圓點、籃子與第一張題目卡
+      renderProgressDots();
+      renderBaskets(levelData.categories);
+      showCurrentCard();
+      setFeedback("點一點或拖曳動物卡片，放進正確的籃子吧！", "neutral");
+      completeModalEl.classList.add("hidden");
+      completeModalEl.classList.remove("flex");
+    }
+
+    function renderProgressDots() {
+      progressDotsEl.innerHTML = "";
+      for (let i = 0; i < state.roundLength; i++) {
+        const dot = document.createElement("span");
+        dot.className = "progress-dot w-4 h-4 rounded-full bg-amber-100 border-2 border-amber-300 inline-block";
+        dot.id = `dot-${i}`;
+        progressDotsEl.appendChild(dot);
+      }
+      progressTextEl.textContent = `0 / ${state.roundLength}`;
+    }
+
+    function fillProgressDot(index, color) {
+      const dot = document.getElementById(`dot-${index}`);
+      if (dot) {
+        dot.style.backgroundColor = color;
+        dot.style.borderColor = color;
+        dot.classList.add("filled");
+      }
+      progressTextEl.textContent = `${index + 1} / ${state.roundLength}`;
+    }
+
+    function renderBaskets(categories) {
+      basketsContainerEl.innerHTML = "";
+      basketsContainerEl.className =
+        categories.length === 2
+          ? "w-full grid grid-cols-2 gap-4 sm:gap-6 max-w-2xl"
+          : "w-full grid grid-cols-1 sm:grid-cols-3 gap-3.5 sm:gap-5 max-w-3xl";
+
+      categories.forEach((cat) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.dataset.categoryId = cat.id;
+        btn.className = `basket-btn rounded-[2rem] border-4 p-4 sm:p-5 flex sm:flex-col items-center justify-center gap-3 sm:gap-2 cursor-pointer ${cat.bgClass}`;
+        btn.innerHTML = `
+          <div class="flex items-center justify-center gap-1.5 text-3xl sm:text-4xl pointer-events-none">
+            <span>${cat.icon}</span>
+            <span class="text-2xl sm:text-3xl opacity-90">${cat.subIcon}</span>
+          </div>
+          <span class="text-xl sm:text-2xl font-black tracking-wide pointer-events-none">${cat.label}</span>
+        `;
+
+        // 點擊籃子作答
+        btn.addEventListener("click", () => {
+          if (state.isTransitioning) return;
+          checkAnswer(cat.id, btn);
+        });
+
+        basketsContainerEl.appendChild(btn);
+      });
+    }
+
+    function showCurrentCard() {
+      const item = state.deck[state.currentIndex];
+      if (!item) return;
+
+      animalCardEl.classList.remove("selected", "shake", "pop-in");
+      animalCardEl.style.transform = "";
+      animalCardEl.style.position = "";
+      animalCardEl.style.left = "";
+      animalCardEl.style.top = "";
+      state.cardSelected = false;
+
+      // 觸發重繪以播放彈入動畫
+      void animalCardEl.offsetWidth;
+      animalImageEl.onerror = () => {
+        animalImageEl.onerror = null;
+        animalImageEl.src = getAnimalFallbackSrc(item.name);
+      };
+      animalImageEl.src = getAnimalImageSrc(item.name);
+      animalImageEl.alt = item.name;
+      animalNameEl.textContent = item.name;
+      animalCardEl.classList.add("pop-in");
+
+      // 自動朗讀動物名稱
+      speakText(item.name);
+    }
+
+    function checkAnswer(chosenCategoryId, basketEl) {
+      if (state.isTransitioning) return;
+      const item = state.deck[state.currentIndex];
+      const levelData = getCurrentLevelData();
+      const correctCat = levelData.categories.find((c) => c.id === item.category);
+
+      if (chosenCategoryId === item.category) {
+        // 答對！
+        state.isTransitioning = true;
+        playSuccessSound();
+        fillProgressDot(state.currentIndex, correctCat.dotColor);
+
+        const msg = `答對了！${item.name}${correctCat.praisePhrase}！`;
+        setFeedback(`🌟 ${msg}`, "success");
+        speakText(msg);
+
+        const rect = basketEl.getBoundingClientRect();
+        spawnBurst(rect.left + rect.width / 2, rect.top + 10, "⭐");
+
+        animalCardEl.classList.remove("selected");
+        animalCardEl.style.transition = "transform 0.35s ease-in, opacity 0.35s ease-in";
+        animalCardEl.style.transform = "scale(0.35) translateY(80px)";
+        animalCardEl.style.opacity = "0";
+
+        setTimeout(() => {
+          animalCardEl.style.transition = "";
+          animalCardEl.style.opacity = "1";
+          animalCardEl.style.transform = "";
+          state.currentIndex++;
+
+          if (state.currentIndex >= state.roundLength) {
+            showRoundComplete();
+          } else {
+            showCurrentCard();
+            setFeedback("做得好！下一隻動物要放進哪裡呢？", "neutral");
+          }
+          state.isTransitioning = false;
+        }, 1250);
+      } else {
+        // 答錯：無壓力溫和提示 + 輕輕搖晃
+        playGentleWrongSound();
+        const hintMsg = state.level === 3 && state.level3Theme === "legs"
+          ? `再數一數，${item.name}有幾隻腳呢？`
+          : `再想一想，${item.name}住在哪裡呢？`;
+        setFeedback(`💭 ${hintMsg}`, "hint");
+        speakText(hintMsg);
+
+        animalCardEl.classList.remove("shake");
+        void animalCardEl.offsetWidth;
+        animalCardEl.classList.add("shake");
+      }
+    }
+
+    function showRoundComplete() {
+      playFanfareSound();
+      const isLastLevel = state.level === 3;
+      completeMessageEl.textContent = `你完成了「${getCurrentLevelData().title}」，共答對 ${state.roundLength} 題！`;
+      nextLevelBtnEl.style.display = isLastLevel ? "none" : "inline-flex";
+      completeModalEl.classList.remove("hidden");
+      completeModalEl.classList.add("flex");
+      speakText("太棒了！過關囉！");
+    }
+
+    /* =====================================================================
+       7. 拖曳 (Pointer Events，同時支援滑鼠與觸控) + 點擊選取
+    ===================================================================== */
+    let isDragging = false;
+    let dragStartX = 0;
+    let dragStartY = 0;
+    let movedDistance = 0;
+    let currentHoverBasket = null;
+
+    animalCardEl.addEventListener("pointerdown", (e) => {
+      if (state.isTransitioning || e.target.closest("#speakCardBtn")) return;
+      isDragging = true;
+      movedDistance = 0;
+      dragStartX = e.clientX;
+      dragStartY = e.clientY;
+      animalCardEl.setPointerCapture(e.pointerId);
+      animalCardEl.classList.add("dragging");
+    });
+
+    animalCardEl.addEventListener("pointermove", (e) => {
+      if (!isDragging) return;
+      const dx = e.clientX - dragStartX;
+      const dy = e.clientY - dragStartY;
+      movedDistance = Math.hypot(dx, dy);
+
+      animalCardEl.style.transform = `translate(${dx}px, ${dy}px) scale(1.06) rotate(${Math.max(-6, Math.min(6, dx / 25))}deg)`;
+
+      // 偵測手指或滑鼠下方是否有籃子
+      const elUnder = document.elementFromPoint(e.clientX, e.clientY);
+      const basketUnder = elUnder ? elUnder.closest(".basket-btn") : null;
+
+      if (currentHoverBasket && currentHoverBasket !== basketUnder) {
+        currentHoverBasket.classList.remove("drag-over");
+      }
+      if (basketUnder) {
+        basketUnder.classList.add("drag-over");
+      }
+      currentHoverBasket = basketUnder;
+    });
+
+    animalCardEl.addEventListener("pointerup", (e) => {
+      if (!isDragging) return;
+      isDragging = false;
+      animalCardEl.releasePointerCapture(e.pointerId);
+      animalCardEl.classList.remove("dragging");
+
+      if (currentHoverBasket) {
+        currentHoverBasket.classList.remove("drag-over");
+      }
+
+      if (movedDistance < 10) {
+        // 視為點擊選取卡片
+        state.cardSelected = !state.cardSelected;
+        animalCardEl.classList.toggle("selected", state.cardSelected);
+        animalCardEl.style.transform = "";
+        const item = state.deck[state.currentIndex];
+        if (state.cardSelected && item) {
+          speakText(item.name);
+        }
+      } else if (currentHoverBasket) {
+        // 拖曳放進籃子
+        const catId = currentHoverBasket.dataset.categoryId;
+        animalCardEl.style.transform = "";
+        checkAnswer(catId, currentHoverBasket);
+      } else {
+        // 沒放到籃子，彈回原位
+        animalCardEl.style.transform = "";
+      }
+
+      currentHoverBasket = null;
+    });
+
+    // 點擊卡片上的小喇叭再唸一次
+    speakCardBtnEl.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const item = state.deck[state.currentIndex];
+      if (item) speakText(item.name);
+    });
+
+    /* =====================================================================
+       8. 頂部快捷按鈕與設定面板邏輯
+    ===================================================================== */
+    function updateAudioIcons() {
+      soundIconEl.textContent = state.soundEnabled ? "🔊" : "🔇";
+      ttsIconEl.textContent = state.ttsEnabled ? "🗣️" : "🤫";
+      ttsLabelEl.textContent = state.ttsEnabled ? "語音開" : "語音關";
+      settingSoundCheckboxEl.checked = state.soundEnabled;
+      settingTtsCheckboxEl.checked = state.ttsEnabled;
+    }
+
+    soundToggleBtnEl.addEventListener("click", () => {
+      state.soundEnabled = !state.soundEnabled;
+      updateAudioIcons();
+    });
+
+    ttsToggleBtnEl.addEventListener("click", () => {
+      state.ttsEnabled = !state.ttsEnabled;
+      updateAudioIcons();
+      if (!state.ttsEnabled && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+    });
+
+    // 過關按鈕
+    playAgainBtnEl.addEventListener("click", startRound);
+    nextLevelBtnEl.addEventListener("click", () => {
+      if (state.level < 3) state.level++;
+      startRound();
+    });
+
+    // 老師設定 Modal 狀態暫存
+    let draftLevel = state.level;
+    let draftTheme = state.level3Theme;
+    let draftCount = state.roundLength;
+
+    function syncSettingsUI() {
+      document.querySelectorAll(".level-option").forEach((btn) => {
+        const isActive = Number(btn.dataset.level) === draftLevel;
+        btn.className = `level-option py-2.5 px-2 rounded-xl border-2 font-bold text-sm transition ${
+          isActive
+            ? "bg-amber-400 border-amber-500 text-amber-950 shadow-sm"
+            : "bg-white border-amber-200 text-stone-600 hover:bg-amber-50"
+        }`;
+      });
+
+      level3ThemeSectionEl.style.display = draftLevel === 3 ? "block" : "none";
+
+      document.querySelectorAll(".theme-option").forEach((btn) => {
+        const isActive = btn.dataset.theme === draftTheme;
+        btn.className = `theme-option py-2.5 px-3 rounded-xl border-2 font-bold text-sm transition ${
+          isActive
+            ? "bg-emerald-400 border-emerald-500 text-emerald-950 shadow-sm"
+            : "bg-white border-amber-200 text-stone-600 hover:bg-amber-50"
+        }`;
+      });
+
+      document.querySelectorAll(".count-option").forEach((btn) => {
+        const isActive = Number(btn.dataset.count) === draftCount;
+        btn.className = `count-option py-2 rounded-xl border-2 font-bold text-sm transition ${
+          isActive
+            ? "bg-amber-400 border-amber-500 text-amber-950 shadow-sm"
+            : "bg-white border-amber-200 text-stone-600 hover:bg-amber-50"
+        }`;
+      });
+
+      settingSoundCheckboxEl.checked = state.soundEnabled;
+      settingTtsCheckboxEl.checked = state.ttsEnabled;
+      renderCustomUploadList();
+    }
+
+    const UPLOAD_ANIMALS = ["老鷹", "金魚", "獅子", "蝴蝶", "海豚", "小象"];
+
+    function renderCustomUploadList() {
+      customUploadListEl.innerHTML = "";
+      UPLOAD_ANIMALS.forEach((name) => {
+        const isCustom = Boolean(customImages[name]);
+        const wrapper = document.createElement("label");
+        wrapper.className = "flex items-center gap-2.5 bg-white border-2 border-amber-200 hover:border-amber-400 rounded-xl p-2 cursor-pointer transition shadow-sm";
+
+        const thumb = document.createElement("img");
+        thumb.src = getAnimalImageSrc(name);
+        thumb.alt = name;
+        thumb.className = "w-10 h-10 rounded-lg object-contain bg-amber-50 border border-amber-100 shrink-0";
+        thumb.onerror = () => {
+          thumb.onerror = null;
+          thumb.src = getAnimalFallbackSrc(name);
+        };
+
+        const info = document.createElement("div");
+        info.className = "min-w-0 flex-1";
+        info.innerHTML = `
+          <div class="text-sm font-black text-stone-800 leading-tight">${name}</div>
+          <div class="text-[11px] font-bold ${isCustom ? "text-emerald-600" : "text-amber-600"}">
+            ${isCustom ? "已自訂 ✓" : "點擊上傳"}
+          </div>
+        `;
+
+        const input = document.createElement("input");
+        input.type = "file";
+        input.accept = "image/*";
+        input.className = "hidden";
+        input.addEventListener("change", (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = () => {
+            customImages[name] = reader.result;
+            if (name === "小象") customImages["大象"] = reader.result;
+            saveCustomImages();
+            renderCustomUploadList();
+            // 若目前題目卡正好是這隻動物，立即更新畫面
+            const currentItem = state.deck[state.currentIndex];
+            if (currentItem && (currentItem.name === name || (name === "小象" && currentItem.name === "大象"))) {
+              animalImageEl.src = reader.result;
+            }
+          };
+          reader.readAsDataURL(file);
+        });
+
+        wrapper.appendChild(thumb);
+        wrapper.appendChild(info);
+        wrapper.appendChild(input);
+        customUploadListEl.appendChild(wrapper);
+      });
+    }
+
+    resetCustomImagesBtnEl.addEventListener("click", () => {
+      customImages = {};
+      saveCustomImages();
+      renderCustomUploadList();
+      const currentItem = state.deck[state.currentIndex];
+      if (currentItem) {
+        animalImageEl.onerror = () => {
+          animalImageEl.onerror = null;
+          animalImageEl.src = getAnimalFallbackSrc(currentItem.name);
+        };
+        animalImageEl.src = getAnimalImageSrc(currentItem.name);
+      }
+    });
+
+    settingsBtnEl.addEventListener("click", () => {
+      draftLevel = state.level;
+      draftTheme = state.level3Theme;
+      draftCount = state.roundLength;
+      syncSettingsUI();
+      settingsModalEl.classList.remove("hidden");
+      settingsModalEl.classList.add("flex");
+    });
+
+    closeSettingsBtnEl.addEventListener("click", () => {
+      settingsModalEl.classList.add("hidden");
+      settingsModalEl.classList.remove("flex");
+    });
+
+    document.querySelectorAll(".level-option").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        draftLevel = Number(btn.dataset.level);
+        syncSettingsUI();
+      });
+    });
+
+    document.querySelectorAll(".theme-option").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        draftTheme = btn.dataset.theme;
+        syncSettingsUI();
+      });
+    });
+
+    document.querySelectorAll(".count-option").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        draftCount = Number(btn.dataset.count);
+        syncSettingsUI();
+      });
+    });
+
+    applySettingsBtnEl.addEventListener("click", () => {
+      state.level = draftLevel;
+      state.level3Theme = draftTheme;
+      state.roundLength = draftCount;
+      state.soundEnabled = settingSoundCheckboxEl.checked;
+      state.ttsEnabled = settingTtsCheckboxEl.checked;
+      updateAudioIcons();
+      settingsModalEl.classList.add("hidden");
+      settingsModalEl.classList.remove("flex");
+      startRound();
+    });
+
+    // 初始化
+    updateAudioIcons();
+    startRound();
+  </script>
+</body>
+</html>
